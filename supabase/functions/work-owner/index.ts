@@ -38,7 +38,7 @@ Deno.serve(async req=>{
  try{
   if(!await ownerFrom(req))return respond({error:"Not authorized"},401);
   if(req.method==="GET"){
-   const {data:jobs,error}=await db.from("work_projects").select("id,title,status,capture_mode,created_at,published_at,updated_at").order("created_at",{ascending:false}).limit(100);err(error);
+   const {data:jobs,error}=await db.from("work_projects").select("id,title,status,created_via,capture_mode,created_at,published_at,updated_at").order("created_at",{ascending:false}).limit(100);err(error);
    const out=[];
    for(const job of jobs||[]){
     const {data:photos,error:e}=await db.from("work_photos").select("id,photo_type,draft_path,public_path,mime_type,created_at,hidden_at").eq("project_id",job.id).order("created_at");err(e);
@@ -70,7 +70,7 @@ Deno.serve(async req=>{
   const {data:job,error:loadErr}=await db.from("work_projects").select("*").eq("id",id).maybeSingle();err(loadErr);
   if(!job)return respond({error:"Project not found"},404);
   if(action==="prepare_photo"){
-   if(job.status!=="held")return respond({error:"Only private, saved portal projects accept uploads"},409);
+   if(job.status!=="held"||job.created_via!=="portal")return respond({error:"Only private portal projects accept uploads"},409);
    const type=body.photo_type;
    if(type!=="before"&&type!=="after")return respond({error:"Choose BEFORE or AFTER"},400);
    const {count,error:countErr}=await db.from("work_photos").select("id",{count:"exact",head:true}).eq("project_id",id);err(countErr);
@@ -80,7 +80,7 @@ Deno.serve(async req=>{
    return respond({path,token:data.token,photo_id:photoId,type});
   }
   if(action==="complete_photo"){
-   if(job.status!=="held")return respond({error:"Project is no longer accepting photos"},409);
+   if(job.status!=="held"||job.created_via!=="portal")return respond({error:"Project is no longer accepting photos"},409);
    const type=body.photo_type,photoId=body.photo_id,path=body.path;
    if((type!=="before"&&type!=="after")||!idOk(photoId)||path!==id+"/"+photoId+".jpg")return respond({error:"Invalid upload information"},400);
    const {data:exists,error:lookupErr}=await db.from("work_photos").select("id").eq("draft_path",path).maybeSingle();err(lookupErr);
@@ -95,7 +95,7 @@ Deno.serve(async req=>{
    return respond({ok:true,photo_id:photoId});
   }
   if(action==="publish_project"){
-   if(job.status!=="held"||job.published_at)return respond({error:"Only unpublished portal projects can be published"},409);
+   if(job.status!=="held"||job.created_via!=="portal"||job.published_at)return respond({error:"Only unpublished portal projects can be published"},409);
    const {data:photos,error:photosError}=await db.from("work_photos").select("*").eq("project_id",id).is("hidden_at",null);err(photosError);
    if(!photos?.length||!photos.some((p:any)=>p.photo_type==="after"))return respond({error:"Add at least one AFTER photo before publishing"},409);
    if(photos.length>24)return respond({error:"Too many photos"},409);
