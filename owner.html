@@ -38,7 +38,7 @@ button:disabled{opacity:.6;cursor:wait}
 #message{min-height:22px;white-space:pre-wrap}
 .small{font-size:14px;color:#4f6858}
 [hidden]{display:none!important}
-</style>
+select{font:inherit;width:100%;padding:10px;border:1px solid #b8c3aa;border-radius:8px;margin:8px 0}summary{font-weight:bold;font-size:1.2rem;cursor:pointer;margin-bottom:12px}details.project article.project{margin-top:12px}</style>
 <script>
 // Public client configuration only. Never put passwords or service-role keys here.
 window.TALL_SMALL_OWNER = {
@@ -82,9 +82,10 @@ window.TALL_SMALL_OWNER = {
 <button id="logout" class="secondary" type="button">Sign out</button>
 <h2 style="margin-top:20px">Upload BEFORE &amp; AFTER photos</h2>
 <p class="small">Start here: create a private job, then add photos from your phone. You choose when they appear on the public site.</p>
+<form id="newCategory" class="project"><label for="categoryTitle">New category name</label><input id="categoryTitle" required minlength="3" maxlength="70" placeholder="e.g. Stump Grinding"><button type="submit">Add category</button></form>
 <form id="newPhotoProject" class="project" style="margin-bottom:16px">
  <h3 style="margin:0">Add a photo project</h3>
- <label for="newProjectTitle">Job name</label>
+ <label for="newProjectCategory">Category</label><select id="newProjectCategory" required></select><label for="newProjectTitle">Job name</label>
  <input id="newProjectTitle" type="text" maxlength="70" required minlength="3" placeholder="e.g. Backyard Cleanup">
  <button id="createProjectButton" type="submit">Create private job</button>
  <p class="small">Then add BEFORE and AFTER pictures from your phone or computer. Nothing goes public until you press Publish.</p>
@@ -175,12 +176,14 @@ window.TALL_SMALL_OWNER = {
    }catch(e){status.textContent=String(e.message||e)+" Any pictures uploaded earlier in this batch remain saved."}
    finally{button.disabled=false}
  }
+ function categoryOptions(select,categories,value){select.replaceChildren();for(const c of categories){const opt=textNode("option",c.title);opt.value=c.id;select.append(opt)}if(value&&categories.some(c=>c.id===value))select.value=value;}
+ $("newCategory").addEventListener("submit",async e=>{e.preventDefault();const b=e.target.querySelector("button");b.disabled=true;try{await projectAction({action:"create_category",title:$("categoryTitle").value});$("categoryTitle").value="";await loadProjects()}catch(err){$("projectStatus").textContent=err.message}finally{b.disabled=false}});
  $("newPhotoProject").addEventListener("submit",async e=>{
    e.preventDefault();
    const button=$("createProjectButton"),status=$("projectStatus");
    button.disabled=true;
    try{
-    await projectAction({action:"create_project",title:$("newProjectTitle").value});
+    await projectAction({action:"create_project",title:$("newProjectTitle").value,category_id:$("newProjectCategory").value||null});
     $("newProjectTitle").value="";
     await loadProjects();
    }catch(error){status.textContent=String(error.message||error)}
@@ -198,6 +201,16 @@ window.TALL_SMALL_OWNER = {
      list.replaceChildren();
      const projects=(result.projects||[]).filter(p=>p.status!=="archived");
      status.textContent=projects.length?projects.length+" project(s)":"No photo projects yet.";
+     const categories=result.categories||[],groups=new Map();
+     categoryOptions($("newProjectCategory"),categories,$("newProjectCategory").value);
+     for(const c of [...categories,{id:"",title:"Uncategorized"}]){
+       const jobs=projects.filter(p=>(p.category_id||"")===c.id);
+       if(!c.id&&!jobs.length)continue;
+       const group=document.createElement("details");group.open=true;group.className="project";
+       group.append(textNode("summary",c.title+" ("+jobs.length+" jobs)"));
+       if(c.id){const rename=textNode("button","Rename category","secondary");rename.onclick=async()=>{const title=prompt("Category name",c.title);if(title===null)return;try{await projectAction({action:"rename_category",category_id:c.id,title});await loadProjects()}catch(e){status.textContent=e.message}};group.append(rename)}
+       list.append(group);groups.set(c.id,group);
+     }
      for(const p of projects){
        const wrap=document.createElement("article");wrap.className="project";
        const hdr=document.createElement("div");hdr.className="project-header";
@@ -212,6 +225,8 @@ window.TALL_SMALL_OWNER = {
          catch(e){status.textContent=e.message}finally{rename.disabled=false}
        };
        wrap.append(rename);
+       const move=document.createElement("select");move.setAttribute("aria-label","Move job to category");categoryOptions(move,[{id:"",title:"Uncategorized"},...categories],p.category_id||"");move.value=p.category_id||"";
+       const moveButton=textNode("button","Move job","secondary");moveButton.onclick=async()=>{moveButton.disabled=true;try{await projectAction({action:"move_project",project_id:p.id,category_id:move.value||null});await loadProjects()}catch(e){status.textContent=e.message}finally{moveButton.disabled=false}};wrap.append(move,moveButton);
        const archive=document.createElement("button");archive.textContent=p.status==="archived"?"Restore job":"Archive job";
        archive.className="secondary";
        archive.onclick=async()=>{
@@ -263,7 +278,7 @@ window.TALL_SMALL_OWNER = {
          };
          panel.append(publish,note);wrap.append(panel);
        }
-       list.append(wrap);
+       (groups.get(p.category_id||"")||list).append(wrap);
      }
    } catch(e){status.textContent="Could not load photo projects: "+String(e.message||e)}
  }
