@@ -21,7 +21,7 @@ const createJob=async(db,mode="after")=>{
  return data;
 };
 const recentHeld=async(db)=>{
- const {data,error}=await db.from("work_projects").select("*").eq("status","held").order("updated_at",{ascending:false}).limit(2);
+ const {data,error}=await db.from("work_projects").select("*").eq("status","held").eq("created_via","sms").order("updated_at",{ascending:false}).limit(2);
  if(error)throw error;
  return data;
 };
