@@ -63,7 +63,7 @@ Deno.serve(async req=>{
   if(action==="create_project"){
    const title=validTitle(body.title);
    if(!title)return respond({error:"Enter a general 3–70 character job title without customer details"},400);
-   const {data:job,error}=await db.from("work_projects").insert({title,capture_mode:"after",status:"held"}).select("id,title,status").single();err(error);
+   const {data:job,error}=await db.from("work_projects").insert({title,capture_mode:"after",status:"held",created_via:"portal"}).select("id,title,status").single();err(error);
    return respond({ok:true,project:job});
   }
   if(!idOk(id))return respond({error:"Invalid project"},400);
@@ -149,6 +149,10 @@ Deno.serve(async req=>{
     if(job.status!=="archived")return respond({error:"Only archived projects can be restored"},409);
     // Preserve drafts without exposing them publicly; prevent two active SMS jobs.
     if(!job.published_at){
+      if(job.created_via==="portal"){
+       const {error:u}=await db.from("work_projects").update({status:"held",archived_at:null,updated_at:new Date().toISOString()}).eq("id",id);err(u);
+       return respond({ok:true});
+      }
       const {data:active,error:activeErr}=await db.from("work_projects").select("id").in("status",["draft","awaiting_publish"]).neq("id",id).limit(1);err(activeErr);
       const nextStatus=active?.length?"held":"draft";
       const {error:u}=await db.from("work_projects").update({status:nextStatus,archived_at:null,updated_at:new Date().toISOString()}).eq("id",id);err(u);
