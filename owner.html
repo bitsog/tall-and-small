@@ -234,7 +234,7 @@ window.TALL_SMALL_OWNER = {
          tile.append(picture,caption,toggle);grid.append(tile);
        }
        wrap.append(grid);
-       if(p.status==="held"&&!p.published_at){
+       if(p.status==="held"&&p.created_via==="portal"&&!p.published_at){
          const panel=document.createElement("div");panel.className="upload-panel";
          panel.append(textNode("p","Upload photos from your phone or computer. Each picture is converted to JPEG without its original location metadata.","upload-note"));
          for(const type of ["before","after"]){
