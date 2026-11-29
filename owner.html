@@ -24,6 +24,12 @@ button:disabled{opacity:.6;cursor:wait}
 .photo-tile{border:1px solid #d8dfd4;border-radius:9px;padding:8px;margin:0}
 .photo-tile img{width:100%;height:110px;object-fit:cover;border-radius:6px}
 .photo-tile button{width:100%;font-size:13px;padding:8px;margin:5px 0 0}
+.upload-panel{border-top:1px solid #d8dfd4;margin-top:12px;padding-top:10px}
+.upload-panel input[type=file]{padding:8px;background:white}
+.upload-panel label{margin-top:10px}
+.upload-panel button{margin-top:10px}
+.upload-note{font-size:13px;color:#48614f}
+
 .project-status{font-size:13px;color:#48614f}
 
 #message{min-height:22px;white-space:pre-wrap}
@@ -75,6 +81,13 @@ window.TALL_SMALL_OWNER = {
 <p id="dashboardStatus" role="status"></p>
 <div id="list"></div>
 <h2 style="margin-top:28px">Our Work — photo projects</h2>
+<form id="newPhotoProject" class="project" style="margin-bottom:16px">
+ <h3 style="margin:0">Add a photo project</h3>
+ <label for="newProjectTitle">Job name</label>
+ <input id="newProjectTitle" type="text" maxlength="70" required minlength="3" placeholder="e.g. Backyard Cleanup">
+ <button id="createProjectButton" type="submit">Create private job</button>
+ <p class="small">Then add BEFORE and AFTER pictures from your phone or computer. Nothing goes public until you press Publish.</p>
+</form>
 <p class="small">Rename jobs, hide incorrect photos, and archive or restore projects. Original pictures remain privately stored.</p>
 <button id="refreshProjects" class="secondary" type="button">Refresh projects</button>
 <p id="projectStatus" role="status"></p>
@@ -118,6 +131,56 @@ window.TALL_SMALL_OWNER = {
    if(!resp.ok)throw Error(data.error||"Request failed");
    return data;
  }
+ async function cleanPhoto(file){
+   if(!file.type.startsWith("image/")&&!/\.(heic|heif|jpg|jpeg|png|webp)$/i.test(file.name))throw Error("Please select a picture.");
+   const link=URL.createObjectURL(file);
+   try{
+    const img=new Image();
+    await new Promise((resolve,reject)=>{img.onload=resolve;img.onerror=()=>reject(Error("This picture cannot be opened. Please save it as a JPEG first."));img.src=link});
+    const originalWidth=img.naturalWidth,originalHeight=img.naturalHeight;
+    if(!originalWidth||!originalHeight)throw Error("Invalid image dimensions");
+    const scale=Math.min(1,1800/Math.max(originalWidth,originalHeight));
+    const canvas=document.createElement("canvas");
+    canvas.width=Math.max(1,Math.round(originalWidth*scale));canvas.height=Math.max(1,Math.round(originalHeight*scale));
+    const ctx=canvas.getContext("2d");if(!ctx)throw Error("Image conversion unavailable");
+    ctx.fillStyle="white";ctx.fillRect(0,0,canvas.width,canvas.height);
+    ctx.drawImage(img,0,0,canvas.width,canvas.height);
+    let blob=await new Promise(resolve=>canvas.toBlob(resolve,"image/jpeg",0.83));
+    if(blob&&blob.size>5*1024*1024)blob=await new Promise(resolve=>canvas.toBlob(resolve,"image/jpeg",0.64));
+    if(!blob||blob.size<200||blob.size>5*1024*1024)throw Error("Photo is too large or cannot be converted.");
+    return blob;
+   } finally{URL.revokeObjectURL(link)}
+ }
+ async function uploadPhotos(project,type,files,status,button){
+   if(!files.length)return;
+   button.disabled=true;
+   try{
+    if(files.length>24)throw Error("Select no more than 24 pictures per batch.");
+    for(let i=0;i<files.length;i++){
+      status.textContent="Preparing "+type.toUpperCase()+" picture "+(i+1)+" of "+files.length+"…";
+      const blob=await cleanPhoto(files[i]);
+      const p=await projectAction({action:"prepare_photo",project_id:project.id,photo_type:type});
+      status.textContent="Uploading "+type.toUpperCase()+" picture "+(i+1)+" of "+files.length+"…";
+      const {error:upErr}=await client.storage.from("yard-project-drafts").uploadToSignedUrl(p.path,p.token,blob,{contentType:"image/jpeg"});
+      if(upErr)throw Error("Photo upload failed: "+upErr.message);
+      await projectAction({action:"complete_photo",project_id:project.id,photo_type:type,photo_id:p.photo_id,path:p.path});
+    }
+    status.textContent=files.length+" "+type.toUpperCase()+" picture(s) saved privately.";
+    await loadProjects();
+   }catch(e){status.textContent=String(e.message||e)+" Any pictures uploaded earlier in this batch remain saved."}
+   finally{button.disabled=false}
+ }
+ $("newPhotoProject").addEventListener("submit",async e=>{
+   e.preventDefault();
+   const button=$("createProjectButton"),status=$("projectStatus");
+   button.disabled=true;
+   try{
+    await projectAction({action:"create_project",title:$("newProjectTitle").value});
+    $("newProjectTitle").value="";
+    await loadProjects();
+   }catch(error){status.textContent=String(error.message||error)}
+   finally{button.disabled=false}
+ });
  async function loadProjects(){
    if(!session)return;
    const status=$("projectStatus"),list=$("projectList");
@@ -170,7 +233,30 @@ window.TALL_SMALL_OWNER = {
          };
          tile.append(picture,caption,toggle);grid.append(tile);
        }
-       wrap.append(grid);list.append(wrap);
+       wrap.append(grid);
+       if(p.status==="held"&&!p.published_at){
+         const panel=document.createElement("div");panel.className="upload-panel";
+         panel.append(textNode("p","Upload photos from your phone or computer. Each picture is converted to JPEG without its original location metadata.","upload-note"));
+         for(const type of ["before","after"]){
+           const label=textNode("label",type.toUpperCase()+" pictures");
+           const inp=document.createElement("input");inp.type="file";inp.accept="image/*,.heic,.heif";inp.multiple=true;
+           const button=document.createElement("button");button.className="secondary";button.type="button";button.textContent="Upload "+type.toUpperCase();
+           const info=textNode("p","","upload-note");info.setAttribute("role","status");
+           button.onclick=()=>uploadPhotos(p,type,Array.from(inp.files||[]),info,button);
+           panel.append(label,inp,button,info);
+         }
+         const canPublish=(p.photos||[]).some(photo=>photo.type==="after"&&!photo.hidden);
+         const publish=document.createElement("button");publish.type="button";publish.textContent="Publish to website";publish.disabled=!canPublish;
+         const note=textNode("p",canPublish?"Only publish photos you have permission to share.":"Add at least one AFTER photo to enable publishing.","upload-note");
+         publish.onclick=async()=>{
+           if(!confirm("Publish this project's visible photos to the public Our Work gallery?"))return;
+           publish.disabled=true;
+           try{await projectAction({action:"publish_project",project_id:p.id});await loadProjects()}
+           catch(e){$("projectStatus").textContent=String(e.message||e)}finally{publish.disabled=false}
+         };
+         panel.append(publish,note);wrap.append(panel);
+       }
+       list.append(wrap);
      }
    } catch(e){status.textContent="Could not load photo projects: "+String(e.message||e)}
  }
