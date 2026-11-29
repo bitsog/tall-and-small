@@ -23,6 +23,9 @@ button:disabled{opacity:.6;cursor:wait}
 .photo-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:12px;margin-top:12px}
 .photo-tile{border:1px solid #d8dfd4;border-radius:9px;padding:8px;margin:0}
 .photo-tile img{width:100%;height:110px;object-fit:cover;border-radius:6px}
+.photo-tile.is-hidden{background:#f2f2ee;border-style:dashed}
+.photo-visibility{display:block;font-size:12px;font-weight:700;margin-top:5px;color:#48614f}
+.photo-tile.is-hidden .photo-visibility{color:#805315}
 .photo-tile button{width:100%;font-size:13px;padding:8px;margin:5px 0 0}
 .upload-panel{border-top:1px solid #d8dfd4;margin-top:12px;padding-top:10px}
 .upload-panel input[type=file]{padding:8px;background:white}
@@ -55,7 +58,7 @@ window.TALL_SMALL_OWNER = {
 <body><main>
 <p class="small"><a href="/">← Back to Tall and Small</a></p>
 <h1>Owner Portal</h1>
-<p>Private business management. Each person has their own username and password. Photo management is coming later.</p>
+<p>Private business management. Each person has their own username and password. Manage your project photos and customer reviews here.</p>
 <section id="login">
 <h2>Owner sign in</h2>
 <form id="loginForm">
@@ -86,7 +89,7 @@ window.TALL_SMALL_OWNER = {
  <button id="createProjectButton" type="submit">Create private job</button>
  <p class="small">Then add BEFORE and AFTER pictures from your phone or computer. Nothing goes public until you press Publish.</p>
 </form>
-<p class="small">Rename jobs, hide incorrect photos, and archive or restore projects. Original pictures remain privately stored.</p>
+<p class="small">Hide individual pictures from the website without deleting them. Hidden pictures stay here and can be restored at any time.</p>
 <button id="refreshProjects" class="secondary" type="button">Refresh projects</button>
 <p id="projectStatus" role="status"></p>
 <div id="projectList"></div>
@@ -221,19 +224,21 @@ window.TALL_SMALL_OWNER = {
        wrap.append(archive);
        const grid=document.createElement("div");grid.className="photo-grid";
        for(const photo of p.photos||[]){
-         const tile=document.createElement("figure");tile.className="photo-tile";
+         const tile=document.createElement("figure");tile.className="photo-tile"+(photo.hidden?" is-hidden":"");
          const picture=document.createElement("img");picture.alt=photo.type+" photo";picture.loading="lazy";
          if(photo.url)picture.src=photo.url;
-         const caption=textNode("figcaption",photo.type.toUpperCase()+(photo.hidden?" — Hidden":""));
+         const caption=textNode("figcaption",photo.type.toUpperCase());
          const toggle=document.createElement("button");
-         toggle.className="secondary";toggle.textContent=photo.hidden?"Restore photo":"Hide photo";
+         toggle.className="secondary";toggle.textContent=photo.hidden?"Show on website":"Hide from website";
+         const visibility=textNode("span",photo.hidden?"Hidden from public":"", "photo-visibility");
+         if(!photo.hidden)visibility.textContent=p.status==="published"?"Visible on website":"Private project";
          toggle.onclick=async()=>{
-           if(!photo.hidden&&!confirm("Hide this photo from the public website?"))return;
+           if(!photo.hidden&&!confirm("Hide this photo from the public website? It will stay in your owner portal and can be restored later."))return;
            toggle.disabled=true;
            try{await projectAction({action:photo.hidden?"restore_photo":"hide_photo",project_id:p.id,photo_id:photo.id});await loadProjects()}
            catch(e){status.textContent=e.message}finally{toggle.disabled=false}
          };
-         tile.append(picture,caption,toggle);grid.append(tile);
+         tile.append(picture,caption,visibility,toggle);grid.append(tile);
        }
        wrap.append(grid);
        if(p.status==="held"&&p.created_via==="portal"&&!p.published_at){
