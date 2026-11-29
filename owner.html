@@ -89,7 +89,7 @@ window.TALL_SMALL_OWNER = {
  <button id="createProjectButton" type="submit">Create private job</button>
  <p class="small">Then add BEFORE and AFTER pictures from your phone or computer. Nothing goes public until you press Publish.</p>
 </form>
-<p class="small">Hide individual pictures from the website without deleting them. Hidden pictures stay here and can be restored at any time.</p>
+<p class="small">Hide individual pictures or archive entire jobs to remove them from both this workspace and the public website. Original pictures are retained privately.</p>
 <button id="refreshProjects" class="secondary" type="button">Refresh projects</button>
 <p id="projectStatus" role="status"></p>
 <div id="projectList"></div>
@@ -196,7 +196,7 @@ window.TALL_SMALL_OWNER = {
      const result=await resp.json();
      if(!resp.ok)throw Error(result.error||"Unable to load projects");
      list.replaceChildren();
-     const projects=result.projects||[];
+     const projects=(result.projects||[]).filter(p=>p.status!=="archived");
      status.textContent=projects.length?projects.length+" project(s)":"No photo projects yet.";
      for(const p of projects){
        const wrap=document.createElement("article");wrap.className="project";
@@ -216,14 +216,14 @@ window.TALL_SMALL_OWNER = {
        archive.className="secondary";
        archive.onclick=async()=>{
          const operation=p.status==="archived"?"restore":"archive";
-         if(!confirm(operation==="archive"?"Hide this entire project from the public site?":"Restore this project?"))return;
+         if(!confirm(operation==="archive"?"Archive this entire project and remove it from the public website and owner portal?":"Restore this project?"))return;
          archive.disabled=true;
          try{await projectAction({action:operation,project_id:p.id});await loadProjects()}
          catch(e){status.textContent=e.message}finally{archive.disabled=false}
        };
        wrap.append(archive);
        const grid=document.createElement("div");grid.className="photo-grid";
-       for(const photo of p.photos||[]){
+       for(const photo of (p.photos||[]).filter(photo=>!photo.hidden)){
          const tile=document.createElement("figure");tile.className="photo-tile"+(photo.hidden?" is-hidden":"");
          const picture=document.createElement("img");picture.alt=photo.type+" photo";picture.loading="lazy";
          if(photo.url)picture.src=photo.url;
@@ -233,7 +233,7 @@ window.TALL_SMALL_OWNER = {
          const visibility=textNode("span",photo.hidden?"Hidden from public":"", "photo-visibility");
          if(!photo.hidden)visibility.textContent=p.status==="published"?"Visible on website":"Private project";
          toggle.onclick=async()=>{
-           if(!photo.hidden&&!confirm("Hide this photo from the public website? It will stay in your owner portal and can be restored later."))return;
+           if(!photo.hidden&&!confirm("Remove this photo from the public website and owner portal? The original will be retained privately."))return;
            toggle.disabled=true;
            try{await projectAction({action:photo.hidden?"restore_photo":"hide_photo",project_id:p.id,photo_id:photo.id});await loadProjects()}
            catch(e){status.textContent=e.message}finally{toggle.disabled=false}
