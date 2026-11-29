@@ -11,6 +11,7 @@
    const data=await res.json();if(!Array.isArray(data.projects))throw Error("Unexpected response");
    root.replaceChildren();
    if(!data.projects.length){root.append(paragraph("Our project photos are coming soon!"));return}
+   const groups=new Map();
    for(const p of data.projects){
     if(!Array.isArray(p.photos))continue;
     const article=el("article","work-card"),title=el("h3","",String(p.title||"Our Work").slice(0,80)),gallery=el("div","work-photos");
@@ -25,7 +26,7 @@
      img.src=url.href;img.alt=photo.type==="before"?"Before yard work":"After yard work";img.loading="lazy";img.decoding="async";
      fig.append(img,caption);gallery.append(fig);count++;
     }
-    if(count){article.append(gallery);root.append(article)}
+    if(count){article.append(gallery);const category=p.category||"Other Yard Projects";if(!groups.has(category)){const group=el("section","work-category");group.style.gridColumn="1 / -1";group.append(el("h3","",category));groups.set(category,group);root.append(group)}title.tagName;groups.get(category).append(article)}
    }
    if(!root.childElementCount)root.append(paragraph("Our project photos are coming soon!"));
   }catch{root.replaceChildren(paragraph("Our project gallery is temporarily unavailable."))}
