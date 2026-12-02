@@ -14,8 +14,7 @@
    const groups=new Map();
    for(const p of data.projects){
     if(!Array.isArray(p.photos))continue;
-    const article=el("article","work-card"),title=el("h3","",String(p.title||"Our Work").slice(0,80)),gallery=el("div","work-photos");
-    article.append(title);
+    const article=el("article","work-card"),gallery=el("div","work-photos");
     let count=0;
     for(const photo of p.photos.slice(0,24)){
      if(!["before","after"].includes(photo.type)||typeof photo.url!=="string")continue;
